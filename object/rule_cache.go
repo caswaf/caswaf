@@ -23,10 +23,7 @@ import (
 var ruleMap = map[string]*Rule{}
 
 func InitRuleMap() {
-	err := refreshRuleMap()
-	if err != nil {
-		panic(err)
-	}
+	retryAtStartup("refreshRuleMap()", refreshRuleMap)
 }
 
 func refreshRuleMap() error {

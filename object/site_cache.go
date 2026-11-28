@@ -26,10 +26,7 @@ var certMap = map[string]*Cert{}
 var healthCheckNeededDomains []string
 
 func InitSiteMap() {
-	err := refreshSiteMap()
-	if err != nil {
-		panic(err)
-	}
+	retryAtStartup("refreshSiteMap()", refreshSiteMap)
 }
 
 func getCasdoorCertMap() (map[string]*casdoorsdk.Cert, error) {

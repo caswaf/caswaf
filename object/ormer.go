@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/beego/beego"
 	"github.com/casbin/caswaf/conf"
@@ -179,33 +180,25 @@ func (a *Ormer) createTable() {
 	showSql := conf.GetConfigBool("showSql")
 	a.Engine.ShowSQL(showSql)
 
-	err := a.Engine.Sync2(new(Node))
-	if err != nil {
-		panic(err)
+	beans := []interface{}{new(Node), new(Site), new(Cert), new(Record), new(Rule), new(Setting)}
+	for _, bean := range beans {
+		retryAtStartup("Sync2()", func() error {
+			return a.Engine.Sync2(bean)
+		})
 	}
+}
 
-	err = a.Engine.Sync2(new(Site))
-	if err != nil {
-		panic(err)
-	}
+// retryAtStartup keeps a short outage of the database, e.g. a reset cross-border connection, from crashing the start
+func retryAtStartup(name string, f func() error) {
+	var err error
+	for i := 0; i < 60; i++ {
+		err = f()
+		if err == nil {
+			return
+		}
 
-	err = a.Engine.Sync2(new(Cert))
-	if err != nil {
-		panic(err)
+		fmt.Printf("%s error: %v, retrying in 5 seconds\n", name, err)
+		time.Sleep(5 * time.Second)
 	}
-
-	err = a.Engine.Sync2(new(Record))
-	if err != nil {
-		panic(err)
-	}
-
-	err = a.Engine.Sync2(new(Rule))
-	if err != nil {
-		panic(err)
-	}
-
-	err = a.Engine.Sync2(new(Setting))
-	if err != nil {
-		panic(err)
-	}
+	panic(err)
 }
