@@ -15,7 +15,9 @@
 package object
 
 import (
+	"fmt"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/xorm-io/core"
@@ -50,6 +52,57 @@ func AddRecord(record *Record) (bool, error) {
 	}
 
 	return affected != 0, nil
+}
+
+var (
+	recordQueue     = make(chan *Record, 10000)
+	recordQueueOnce sync.Once
+)
+
+// AddRecordAsync queues a request record so that a slow or broken database never holds up the request
+func AddRecordAsync(record *Record) {
+	recordQueueOnce.Do(func() {
+		go writeQueuedRecords()
+	})
+
+	record.Host = truncateRunes(record.Host, 100)
+	record.Path = truncateRunes(record.Path, 100)
+	record.UserAgent = truncateRunes(record.UserAgent, 512)
+
+	select {
+	case recordQueue <- record:
+	default:
+	}
+}
+
+func truncateRunes(s string, n int) string {
+	runes := []rune(s)
+	if len(runes) <= n {
+		return s
+	}
+	return string(runes[:n])
+}
+
+func writeQueuedRecords() {
+	lastErrorTime := time.Time{}
+	for record := range recordQueue {
+		records := []*Record{record}
+		for len(records) < 100 {
+			select {
+			case r := <-recordQueue:
+				records = append(records, r)
+				continue
+			default:
+			}
+			break
+		}
+
+		_, err := ormer.Engine.Insert(&records)
+		if err != nil && time.Since(lastErrorTime) > time.Minute {
+			lastErrorTime = time.Now()
+			fmt.Printf("writeQueuedRecords() error: %v\n", err)
+		}
+	}
 }
 
 func DeleteRecord(record *Record) (bool, error) {

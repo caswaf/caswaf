@@ -126,7 +126,7 @@ func logRequest(clientIp string, r *http.Request) {
 			ClientIp:    clientIp,
 			UserAgent:   r.UserAgent(),
 		}
-		object.AddRecord(&record)
+		object.AddRecordAsync(&record)
 	}
 }
 
