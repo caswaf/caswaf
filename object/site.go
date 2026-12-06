@@ -485,9 +485,9 @@ func (site *Site) checkNodes() error {
 			msg = ""
 			if node.Pid > 0 {
 				var err error
-				ok, err = run.IsProcessActive(node.Pid)
+				ok, err = run.IsSiteProcessActive(site.Name, node.Pid)
 				if err != nil {
-					msg = addErrorToMsg(msg, "IsProcessActive", err)
+					msg = addErrorToMsg(msg, "IsSiteProcessActive", err)
 				}
 			}
 			// Also check if the window title exists (process may be starting/compiling)

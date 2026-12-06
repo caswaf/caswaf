@@ -166,6 +166,26 @@ func IsProcessActive(pid int) (bool, error) {
 	return res, nil
 }
 
+// IsSiteProcessActive reports whether pid is still the process of the site. Windows reuses pids quickly,
+// so the pid saved for a site whose process has exited may already belong to another site's bat.
+func IsSiteProcessActive(siteName string, pid int) (bool, error) {
+	if !isWindows() {
+		return IsProcessActive(pid)
+	}
+
+	pids, err := getSiteCmdPids(siteName)
+	if err != nil {
+		return false, err
+	}
+
+	for _, p := range pids {
+		if p == pid {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func IsWindowTitleActive(name string) (bool, error) {
 	if !isWindows() {
 		return isUnitActive(name)
