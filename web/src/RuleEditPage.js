@@ -102,6 +102,7 @@ class RuleEditPage extends React.Component {
                   {value: "URL Path", text: "URL Path"},
                   {value: "IP Rate Limiting", text: i18next.t("rule:IP Rate Limiting")},
                   {value: "Compound", text: i18next.t("rule:Compound")},
+                  {value: "Web Bot Auth", text: "Web Bot Auth"},
                 ].map((item, index) => <Option key={index} value={item.value}>{item.text}</Option>)
               }
             </Select>
@@ -150,6 +151,18 @@ class RuleEditPage extends React.Component {
                 <UaRuleTable
                   kind="urlPath"
                   title={"URL Paths"}
+                  table={this.state.rule.expressions}
+                  ruleName={this.state.rule.name}
+                  account={this.props.account}
+                  onUpdateTable={(value) => {this.updateRuleField("expressions", value);}}
+                />
+              ) : null
+            }
+            {
+              this.state.rule.type === "Web Bot Auth" ? (
+                <UaRuleTable
+                  kind="webBotAuth"
+                  title={i18next.t("rule:Web Bot Auth signatures")}
                   table={this.state.rule.expressions}
                   ruleName={this.state.rule.name}
                   account={this.props.account}

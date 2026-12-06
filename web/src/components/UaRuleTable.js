@@ -32,6 +32,15 @@ class UaRuleTable extends React.Component {
   }
 
   getDefaultRules() {
+    if (this.props.kind === "webBotAuth") {
+      return [
+        {
+          name: "Forged signature",
+          operator: "is",
+          value: "invalid",
+        },
+      ];
+    }
     if (this.props.kind === "urlPath") {
       return [
         {
@@ -50,6 +59,10 @@ class UaRuleTable extends React.Component {
     ];
   }
 
+  isStatusOperator(operator) {
+    return operator === "is" || operator === "is not";
+  }
+
   updateTable(table) {
     this.props.onUpdateTable(table);
   }
@@ -66,6 +79,11 @@ class UaRuleTable extends React.Component {
       operator: isPath ? "contains" : "equals",
       value: "",
     };
+    if (this.props.kind === "webBotAuth") {
+      row.name = `New Web Bot Auth Rule - ${table.length}`;
+      row.operator = "is";
+      row.value = "verified";
+    }
     if (table === undefined) {
       table = [];
     }
@@ -113,10 +131,18 @@ class UaRuleTable extends React.Component {
         width: "180px",
         render: (text, record, index) => (
           <Select value={text} virtual={false} style={{width: "100%"}} onChange={value => {
+            if (this.props.kind === "webBotAuth" && this.isStatusOperator(value) !== this.isStatusOperator(text)) {
+              table[index].value = this.isStatusOperator(value) ? "verified" : "";
+            }
             this.updateField(table, index, "operator", value);
           }}>
             {
-              [
+              this.props.kind === "webBotAuth" ? [
+                {value: "is", text: i18next.t("rule:is")},
+                {value: "is not", text: i18next.t("rule:is not")},
+                {value: "is in", text: i18next.t("rule:is in")},
+                {value: "is not in", text: i18next.t("rule:is not in")},
+              ].map((item, index) => <Option key={index} value={item.value}>{item.text}</Option>) : [
                 {value: "equals", text: i18next.t("rule:equals")},
                 {value: "does not equal", text: i18next.t("rule:does not equal")},
                 {value: "contains", text: i18next.t("rule:contains")},
@@ -131,8 +157,20 @@ class UaRuleTable extends React.Component {
         title: i18next.t("rule:Value"),
         dataIndex: "value",
         key: "value",
-        render: (text, record, index) => (
-          <Input value={text} onChange={e => {
+        render: (text, record, index) => this.props.kind === "webBotAuth" && this.isStatusOperator(record.operator) ? (
+          <Select value={text} virtual={false} style={{width: "100%"}} onChange={value => {
+            this.updateField(table, index, "value", value);
+          }}>
+            {
+              [
+                {value: "verified", text: i18next.t("rule:Verified")},
+                {value: "invalid", text: i18next.t("rule:Invalid")},
+                {value: "unsigned", text: i18next.t("rule:Unsigned")},
+              ].map((item, index) => <Option key={index} value={item.value}>{item.text}</Option>)
+            }
+          </Select>
+        ) : (
+          <Input value={text} placeholder={this.props.kind === "webBotAuth" ? "id.casdoor.com, *.example.com" : ""} onChange={e => {
             this.updateField(table, index, "value", e.target.value);
           }} onBlur={e => {
             this.updateField(table, index, "value", e.target.value.replace(/\s+/g, " ").trim());

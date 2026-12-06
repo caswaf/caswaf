@@ -71,6 +71,8 @@ func checkRules(ruleIds []string, r *http.Request) (*RuleResult, error) {
 			}
 		case "Compound":
 			ruleObj = &CompoundRule{}
+		case "Web Bot Auth":
+			ruleObj = &WebBotAuthRule{}
 		default:
 			return nil, fmt.Errorf("unknown rule type: %s for rule: %s", rule.Type, rule.GetId())
 		}

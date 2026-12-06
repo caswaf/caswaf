@@ -17,6 +17,7 @@ package controllers
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"strings"
 
@@ -160,6 +161,27 @@ func checkExpressions(expressions []*object.Expression, ruleType string) error {
 		return checkIpRateRule(expressions)
 	case "Compound":
 		return checkCompoundRules(values)
+	case "Web Bot Auth":
+		return checkWebBotAuthRule(expressions)
+	}
+	return nil
+}
+
+func checkWebBotAuthRule(expressions []*object.Expression) error {
+	for _, expression := range expressions {
+		value := strings.TrimSpace(expression.Value)
+		switch expression.Operator {
+		case "is", "is not":
+			if value != "verified" && value != "invalid" && value != "unsigned" {
+				return fmt.Errorf("the value of a Web Bot Auth expression with \"%s\" must be verified, invalid or unsigned: %s", expression.Operator, value)
+			}
+		case "is in", "is not in":
+			if value == "" {
+				return fmt.Errorf("the Web Bot Auth expression \"%s\" needs a list of Signature-Agent hosts", expression.Name)
+			}
+		default:
+			return fmt.Errorf("unknown operator of a Web Bot Auth expression: %s", expression.Operator)
+		}
 	}
 	return nil
 }
