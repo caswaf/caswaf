@@ -144,6 +144,18 @@ func StopOldInstance(port int) error {
 		return nil
 	}
 
+	// the supervisor of the old instance would start it again right away, then the two instances stop each other
+	supervisorPid := getSupervisorPid(pid)
+	if supervisorPid != 0 && supervisorPid != os.Getpid() && supervisorPid != os.Getppid() {
+		supervisor, err := os.FindProcess(supervisorPid)
+		if err == nil {
+			err = supervisor.Kill()
+			if err == nil {
+				fmt.Printf("The supervisor of the old instance with pid: %d has been stopped\n", supervisorPid)
+			}
+		}
+	}
+
 	process, err := os.FindProcess(pid)
 	if err != nil {
 		return err
