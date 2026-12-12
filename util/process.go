@@ -15,9 +15,11 @@
 package util
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -36,6 +38,9 @@ func getPidByPort(port int) (int, error) {
 
 	output, err := cmd.Output()
 	if err != nil {
+		if runtime.GOOS == "linux" && errors.Is(err, exec.ErrNotFound) {
+			return getPidByPortFromProc(port)
+		}
 		if exitErr, ok := err.(*exec.ExitError); ok {
 			if exitErr.ExitCode() == 1 {
 				return 0, nil
@@ -63,6 +68,65 @@ func getPidByPort(port int) (int, error) {
 					return 0, err
 				}
 
+				return pid, nil
+			}
+		}
+	}
+
+	return 0, nil
+}
+
+func getListenInodesFromProc(port int) map[string]bool {
+	inodes := map[string]bool{}
+	hexPort := fmt.Sprintf(":%04X", port)
+	for _, file := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			continue
+		}
+
+		lines := strings.Split(string(data), "\n")
+		for _, line := range lines[1:] {
+			fields := strings.Fields(line)
+			if len(fields) < 10 {
+				continue
+			}
+			if fields[3] == "0A" && strings.HasSuffix(fields[1], hexPort) && fields[9] != "0" {
+				inodes[fields[9]] = true
+			}
+		}
+	}
+	return inodes
+}
+
+func getPidByPortFromProc(port int) (int, error) {
+	inodes := getListenInodesFromProc(port)
+	if len(inodes) == 0 {
+		return 0, nil
+	}
+
+	fdDirs, err := filepath.Glob("/proc/[0-9]*/fd")
+	if err != nil {
+		return 0, err
+	}
+
+	for _, fdDir := range fdDirs {
+		pid, err := strconv.Atoi(filepath.Base(filepath.Dir(fdDir)))
+		if err != nil || pid == os.Getpid() {
+			continue
+		}
+
+		entries, err := os.ReadDir(fdDir)
+		if err != nil {
+			continue
+		}
+
+		for _, entry := range entries {
+			link, err := os.Readlink(filepath.Join(fdDir, entry.Name()))
+			if err != nil || !strings.HasPrefix(link, "socket:[") {
+				continue
+			}
+			if inodes[strings.TrimSuffix(strings.TrimPrefix(link, "socket:["), "]")] {
 				return pid, nil
 			}
 		}
