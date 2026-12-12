@@ -16,6 +16,8 @@ package casdoor
 
 import (
 	_ "embed"
+	"net/http"
+	"time"
 
 	"github.com/beego/beego"
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
@@ -31,4 +33,7 @@ func InitCasdoorConfig() {
 	casdoorOrganization := beego.AppConfig.String("casdoorOrganization")
 	casdoorApplication := beego.AppConfig.String("casdoorApplication")
 	casdoorsdk.InitConfig(casdoorEndpoint, clientId, clientSecret, JwtPublicKey, casdoorOrganization, casdoorApplication)
+
+	// the site map refresh waits for Casdoor, a request that never returns must not stop sites from being updated
+	casdoorsdk.SetHttpClient(&http.Client{Timeout: 60 * time.Second})
 }
