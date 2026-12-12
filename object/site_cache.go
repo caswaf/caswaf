@@ -17,6 +17,8 @@ package object
 import (
 	"fmt"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
 )
@@ -66,18 +68,75 @@ func getCasdoorApplicationMap() (map[string]*casdoorsdk.Application, error) {
 	return res, nil
 }
 
-func refreshSiteMap() error {
+const casdoorApplicationMapInterval = time.Minute
+
+var (
+	casdoorApplicationMap        map[string]*casdoorsdk.Application
+	casdoorApplicationMapTime    time.Time
+	casdoorApplicationMapLoading bool
+	casdoorApplicationMapMutex   sync.Mutex
+)
+
+func loadCasdoorApplicationMap() {
 	applicationMap, err := getCasdoorApplicationMap()
+
+	casdoorApplicationMapMutex.Lock()
+	defer casdoorApplicationMapMutex.Unlock()
+	casdoorApplicationMapLoading = false
+	casdoorApplicationMapTime = time.Now()
 	if err != nil {
 		fmt.Println(err)
+		return
+	}
+	casdoorApplicationMap = applicationMap
+}
+
+// getCachedCasdoorApplicationMap asks Casdoor only when a site uses its login, and in the background except the first
+// time, as listing the applications of a large Casdoor takes many seconds and the site map must not wait for it
+func getCachedCasdoorApplicationMap(sites []*Site) map[string]*casdoorsdk.Application {
+	casdoorApplicationMapMutex.Lock()
+	applicationMap := casdoorApplicationMap
+	used := false
+	missing := false
+	for _, site := range sites {
+		if site.CasdoorApplication != "" {
+			used = true
+			if applicationMap[site.CasdoorApplication] == nil {
+				missing = true
+			}
+		}
 	}
 
+	elapsed := time.Since(casdoorApplicationMapTime)
+	needed := (missing && elapsed > casdoorApplicationMapInterval/6) || (used && elapsed > casdoorApplicationMapInterval)
+	if !needed || casdoorApplicationMapLoading {
+		casdoorApplicationMapMutex.Unlock()
+		return applicationMap
+	}
+	casdoorApplicationMapLoading = true
+	isFirstLoad := casdoorApplicationMapTime.IsZero()
+	casdoorApplicationMapMutex.Unlock()
+
+	if !isFirstLoad {
+		go loadCasdoorApplicationMap()
+		return applicationMap
+	}
+
+	loadCasdoorApplicationMap()
+	casdoorApplicationMapMutex.Lock()
+	defer casdoorApplicationMapMutex.Unlock()
+	return casdoorApplicationMap
+}
+
+func refreshSiteMap() error {
 	newSiteMap := map[string]*Site{}
 	newHealthCheckNeededDomains := make([]string, 0)
 	sites, err := GetGlobalSites()
 	if err != nil {
 		return err
 	}
+
+	applicationMap := getCachedCasdoorApplicationMap(sites)
 
 	certMap, err = getCertMap()
 	if err != nil {
