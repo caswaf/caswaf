@@ -16,12 +16,16 @@ package run
 
 import (
 	"fmt"
+	"hash/fnv"
+	"os"
 	"os/exec"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/beego/beego"
 )
 
 // a restart that starts a new instance takes a while to build and take over the port,
@@ -34,6 +38,45 @@ var (
 	restartTargetMap = map[string]string{}
 	restartTimeLock  = &sync.Mutex{}
 )
+
+// getThinSiteUpgradeDelay is how long a new binary of the shared code has to be on this node before the customer
+// instances that run it switch to it, 0 to switch at once. Each switch restarts the instance and its users' requests
+// fail for a moment: switching on every commit restarted every customer instance 14 times in two days, all in the
+// same minute (2026-12-12 to 12-14). Each newer commit starts the wait again, and every node waits some minutes more
+// of its own, so that the nodes do not switch together.
+func getThinSiteUpgradeDelay() time.Duration {
+	minutes, err := beego.AppConfig.Int("thinSiteUpgradeDelay")
+	if err != nil {
+		minutes = 15
+	}
+	if minutes <= 0 {
+		return 0
+	}
+
+	hostname, _ := os.Hostname()
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(hostname))
+	return time.Duration(minutes)*time.Minute + time.Duration(h.Sum32()%10)*time.Minute
+}
+
+// isUpgradeWaiting tells whether a customer instance should keep running its binary for now, because the new one
+// was built less than getThinSiteUpgradeDelay() ago
+func isUpgradeWaiting(siteName string, binaryPath string) bool {
+	if !isNewThinSiteCandidate(siteName) || !IsThinSite(siteName) {
+		return false
+	}
+
+	delay := getThinSiteUpgradeDelay()
+	if delay == 0 {
+		return false
+	}
+
+	info, err := os.Stat(binaryPath)
+	if err != nil {
+		return false
+	}
+	return time.Since(info.ModTime()) < delay
+}
 
 func isHandoverRepo(siteName string) bool {
 	// the new instance of these repos kills the old one on its port by itself (util.StopOldInstance() in their main.go),
@@ -234,6 +277,10 @@ func RestartIfStale(siteName string, port int, useBinary bool) (int, string, err
 	if shouldRunBinary(siteName, useBinary) {
 		binaryPath := getRunningBinaryPath(siteName)
 		if binaryPath == "" || (strings.EqualFold(exePath, binaryPath) && isBinaryBat(siteName)) {
+			return 0, "", nil
+		}
+		// a running instance only, one that is not running at all is started by the caller with the new binary
+		if isBinaryBat(siteName) && isUpgradeWaiting(siteName, binaryPath) {
 			return 0, "", nil
 		}
 
