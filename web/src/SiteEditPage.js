@@ -455,7 +455,7 @@ class SiteEditPage extends React.Component {
                 Stopped message:
               </Col>
               <Col span={22} >
-                <Input value={this.state.site.stoppedMessage} placeholder={"This service has been stopped"} onChange={e => {
+                <Input.TextArea autoSize={{minRows: 1, maxRows: 6}} value={this.state.site.stoppedMessage} placeholder={"This service has been stopped\nThe first line is the title, the other lines are paragraphs, [text](https://...) is a link"} onChange={e => {
                   this.updateSiteField("stoppedMessage", e.target.value);
                 }} />
               </Col>

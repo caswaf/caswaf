@@ -22,6 +22,7 @@ import (
 	"html"
 	"net"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/beego/beego"
@@ -93,6 +94,8 @@ body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify
 main { max-width: 480px; margin: 16px; padding: 32px; background: #fff; border-radius: 8px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1); }
 h1 { font-size: 20px; margin: 0 0 12px; }
 p { margin: 0 0 8px; line-height: 1.6; color: #666; }
+a { color: #2563eb; }
+a.button { display: inline-block; margin-top: 8px; padding: 8px 16px; border-radius: 6px; background: #1f2937; color: #fff; text-decoration: none; }
 </style>
 </head>
 <body>
@@ -106,10 +109,32 @@ p { margin: 0 0 8px; line-height: 1.6; color: #666; }
 const defaultStoppedContent = `<h1>This service has been stopped</h1>
 <p>The account that owns this service is out of balance. Its data is kept, and the service will be back once the owner recharges the account.</p>`
 
+var stoppedLinkRegex = regexp.MustCompile(`\[([^\]]+)\]\((https?://[^)\s]+)\)`)
+
+// getStoppedContent shows a stopped message: its first line is the title, the other lines are paragraphs, and
+// [text](https://...) is a link, a button when it is the whole line
+func getStoppedContent(message string) string {
+	lines := strings.Split(strings.ReplaceAll(message, "\r\n", "\n"), "\n")
+	content := fmt.Sprintf("<h1>%s</h1>", html.EscapeString(strings.TrimSpace(lines[0])))
+	for _, line := range lines[1:] {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		text := html.EscapeString(line)
+		if match := stoppedLinkRegex.FindStringSubmatch(text); match != nil && match[0] == text {
+			content += fmt.Sprintf(`<p><a class="button" href="%s">%s</a></p>`, match[2], match[1])
+			continue
+		}
+		content += "<p>" + stoppedLinkRegex.ReplaceAllString(text, `<a href="$2">$1</a>`) + "</p>"
+	}
+	return content
+}
+
 func responseStopped(w http.ResponseWriter, message string) {
 	content := defaultStoppedContent
 	if message != "" {
-		content = fmt.Sprintf("<h1>%s</h1>", html.EscapeString(message))
+		content = getStoppedContent(message)
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
