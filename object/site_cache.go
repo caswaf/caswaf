@@ -138,7 +138,7 @@ func refreshSiteMap() error {
 
 	applicationMap := getCachedCasdoorApplicationMap(sites)
 
-	certMap, err = getCertMap()
+	newCertMap, err := getCertMap()
 	if err != nil {
 		return err
 	}
@@ -174,6 +174,7 @@ func refreshSiteMap() error {
 	}
 
 	siteMap = newSiteMap
+	certMap = newCertMap
 	healthCheckNeededDomains = newHealthCheckNeededDomains
 	return nil
 }
